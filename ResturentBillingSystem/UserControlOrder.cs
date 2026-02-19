@@ -20,7 +20,7 @@ namespace ResturentBillingSystem
         double quantity = 0;
         public string Seller = null;
 
-        DateTime DateTime = DateTime.Now;
+        DateTime purchaseDate = DateTime.Now;
 
 
         private DataAccess Da { get; set; }
@@ -122,19 +122,40 @@ namespace ResturentBillingSystem
                     MessageBox.Show("Please Give Customer Name and Select Payment Mathod");
                     return;
                 }
-                var query1 = "insert into Bills values(" + this.lblTotalBill.Text + ",'" + Seller + "', '" + this.cmbPaymentMathod.Text + "','" + DateTime + "');";
-                var query2 = "insert into Customer values('" + this.txtCustomerName.Text + "'," + this.lblTotalBill.Text + ", '" + this.cmbPaymentMathod.Text + "','" + DateTime + "');";
-                
-                var count = this.Da.ExecuteDMLQuery(query1);
-                this.Da.ExecuteDMLQuery(query2);
+                // use parameterized queries to avoid injection and format dates consistently
+                var purchaseTime = purchaseDate.ToString("dd-MMM-yy hh:mm:ss tt");
+                var totalAmount = 0.0;
+                double.TryParse(this.lblTotalBill.Text, out totalAmount);
+
+                var query1 = "INSERT INTO Bills (TotalBill, Seller, PaymentMathod, PurchaseTimeAndDate) VALUES (@total, @seller, @pmethod, @pdate);";
+                var parameters1 = new System.Collections.Generic.Dictionary<string, object>()
+                {
+                    {"@total", totalAmount},
+                    {"@seller", Seller ?? string.Empty},
+                    {"@pmethod", this.cmbPaymentMathod.Text ?? string.Empty},
+                    {"@pdate", purchaseTime}
+                };
+
+                var query2 = "INSERT INTO Customer (CustomerName, TotalPurchaseAmount, PaymentMathod, PurchaseTimeAndDate) VALUES (@cname, @total, @pmethod, @pdate);";
+                var parameters2 = new System.Collections.Generic.Dictionary<string, object>()
+                {
+                    {"@cname", this.txtCustomerName.Text ?? string.Empty},
+                    {"@total", totalAmount},
+                    {"@pmethod", this.cmbPaymentMathod.Text ?? string.Empty},
+                    {"@pdate", purchaseTime}
+                };
+
+                var count = this.Da.ExecuteDMLQuery(query1, parameters1);
+                this.Da.ExecuteDMLQuery(query2, parameters2);
 
                 if (count == 1)
                 {
-                    MessageBox.Show("Order Completed \nCustomer Name :" + this.txtCustomerName.Text + "\nTotal Amount :" + this.lblTotalBill.Text + "\nPayment Mathod: " + this.cmbPaymentMathod.Text + "\nPurchase :"+ DateTime + " ");
+                    MessageBox.Show("Order Completed \nCustomer Name :" + this.txtCustomerName.Text + "\nTotal Amount :" + totalAmount.ToString("0.00") + "\nPayment Mathod: " + this.cmbPaymentMathod.Text + "\nPurchase :"+ purchaseTime + " ");
                     GrandPrice = 0;
                     this.lblTotalBill.Text = " ";
                     this.dgvCart.Rows.Clear();
                     this.cmbPaymentMathod.SelectedIndex = -1;
+                    purchaseDate = DateTime.Now;
                 }
                 else
                     MessageBox.Show("Order failed");

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
+using System.Configuration;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -42,8 +43,14 @@ namespace WFADBG
 
         public DataAccess()
         {
-            this.Sqlcon = new SqlConnection(@"Data Source=SHISHIR\SQLEXPRESS;Initial Catalog=Resturent;User ID=sa;Password=ds786");
-            Sqlcon.Open();
+            string conn = ConfigurationManager.ConnectionStrings["RestaurantDBConnectionString"]?.ConnectionString;
+            if (string.IsNullOrEmpty(conn))
+            {
+                // fallback to a sensible default (Windows Auth on local SQLEXPRESS)
+                conn = @"Data Source=.\SQLEXPRESS;Initial Catalog=Resturent;Integrated Security=True";
+            }
+            this.Sqlcon = new SqlConnection(conn);
+            this.Sqlcon.Open();
         }
 
         private void QueryText(string query)
@@ -66,7 +73,9 @@ namespace WFADBG
             this.Sda = new SqlDataAdapter(this.Sqlcom);
             this.Ds = new DataSet();
             this.Sda.Fill(this.Ds);
-            return Ds.Tables[0];
+            if (this.Ds != null && this.Ds.Tables.Count > 0)
+                return Ds.Tables[0];
+            return new DataTable();
         }
 
         public int ExecuteDMLQuery(string sql)
@@ -74,6 +83,23 @@ namespace WFADBG
             this.Sqlcom = new SqlCommand(sql, this.Sqlcon);//this.QueryText(sql);
             int u = this.Sqlcom.ExecuteNonQuery();
             return u;
+        }
+
+        // Parameterized DML helper
+        public int ExecuteDMLQuery(string sql, System.Collections.Generic.Dictionary<string, object> parameters)
+        {
+            using (var cmd = new SqlCommand(sql, this.Sqlcon))
+            {
+                if (parameters != null)
+                {
+                    foreach (var kv in parameters)
+                    {
+                        cmd.Parameters.AddWithValue(kv.Key, kv.Value ?? DBNull.Value);
+                    }
+                }
+
+                return cmd.ExecuteNonQuery();
+            }
         }
     }
 
