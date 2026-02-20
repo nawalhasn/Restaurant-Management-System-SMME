@@ -72,15 +72,33 @@ namespace ResturentBillingSystem
                     return;
                 }
                 var qt = this.mcmbQuantity.Text;
-                quantity = Convert.ToDouble(qt);
+                if (!double.TryParse(qt, out quantity) || quantity <= 0)
+                {
+                    MessageBox.Show("Quantity must be a positive number.");
+                    return;
+                }
+
                 var pp = this.mtxtPrice.Text;
-                price = Convert.ToDouble(pp);
+                if (!double.TryParse(pp, out price) || price < 0)
+                {
+                    MessageBox.Show("Price is not a valid number.");
+                    return;
+                }
 
                 this.CalculatePrice(quantity, price);
 
-                dgvCart.Rows.Add(this.mtxtItemName.Text, priceTotal);
+                // prevent empty item name
+                var itemName = this.mtxtItemName.Text?.Trim();
+                if (string.IsNullOrEmpty(itemName))
+                {
+                    MessageBox.Show("Item name is empty.");
+                    return;
+                }
+
+                // add to cart
+                dgvCart.Rows.Add(itemName, priceTotal);
                 GrandPrice += priceTotal;
-                lblTotalBill.Text = GrandPrice.ToString();
+                lblTotalBill.Text = GrandPrice.ToString("0.00");
                 this.clearAll();
             }
 
@@ -122,10 +140,20 @@ namespace ResturentBillingSystem
                     MessageBox.Show("Please Give Customer Name and Select Payment Mathod");
                     return;
                 }
-                // use parameterized queries to avoid injection and format dates consistently
-                var purchaseTime = purchaseDate.ToString("dd-MMM-yy hh:mm:ss tt");
-                var totalAmount = 0.0;
-                double.TryParse(this.lblTotalBill.Text, out totalAmount);
+                // compute total amount from cart instead of trusting label
+                double totalAmount = 0;
+                foreach (DataGridViewRow r in dgvCart.Rows)
+                {
+                    if (r.Cells.Count > 1 && double.TryParse(r.Cells[1].Value?.ToString(), out var v)) totalAmount += v;
+                }
+
+                var purchaseTime = DateTime.Now.ToString("dd-MMM-yy hh:mm:ss tt");
+
+                if (totalAmount <= 0)
+                {
+                    MessageBox.Show("Cart is empty or total is invalid.");
+                    return;
+                }
 
                 var query1 = "INSERT INTO Bills (TotalBill, Seller, PaymentMathod, PurchaseTimeAndDate) VALUES (@total, @seller, @pmethod, @pdate);";
                 var parameters1 = new System.Collections.Generic.Dictionary<string, object>()
@@ -146,19 +174,20 @@ namespace ResturentBillingSystem
                 };
 
                 var count = this.Da.ExecuteDMLQuery(query1, parameters1);
-                this.Da.ExecuteDMLQuery(query2, parameters2);
+                var count2 = this.Da.ExecuteDMLQuery(query2, parameters2);
 
-                if (count == 1)
+                if (count > 0)
                 {
-                    MessageBox.Show("Order Completed \nCustomer Name :" + this.txtCustomerName.Text + "\nTotal Amount :" + totalAmount.ToString("0.00") + "\nPayment Mathod: " + this.cmbPaymentMathod.Text + "\nPurchase :"+ purchaseTime + " ");
+                    MessageBox.Show($"Order Completed \nCustomer Name :{this.txtCustomerName.Text}\nTotal Amount :{totalAmount:0.00}\nPayment Method: {this.cmbPaymentMathod.Text}\nPurchase :{purchaseTime}");
                     GrandPrice = 0;
-                    this.lblTotalBill.Text = " ";
+                    this.lblTotalBill.Text = "0.00";
                     this.dgvCart.Rows.Clear();
                     this.cmbPaymentMathod.SelectedIndex = -1;
-                    purchaseDate = DateTime.Now;
                 }
                 else
+                {
                     MessageBox.Show("Order failed");
+                }
 
 
             }

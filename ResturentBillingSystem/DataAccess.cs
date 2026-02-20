@@ -43,14 +43,23 @@ namespace WFADBG
 
         public DataAccess()
         {
-            string conn = ConfigurationManager.ConnectionStrings["RestaurantDBConnectionString"]?.ConnectionString;
-            if (string.IsNullOrEmpty(conn))
+            try
             {
-                // fallback to a sensible default (Windows Auth on local SQLEXPRESS)
-                conn = @"Data Source=.\SQLEXPRESS;Initial Catalog=Resturent;Integrated Security=True";
+                string conn = ConfigurationManager.ConnectionStrings["RestaurantDBConnectionString"]?.ConnectionString;
+                if (string.IsNullOrEmpty(conn))
+                {
+                    // fallback to a sensible default (Windows Auth on local SQLEXPRESS)
+                    conn = @"Data Source=.\SQLEXPRESS;Initial Catalog=Resturent;Integrated Security=True";
+                }
+                this.Sqlcon = new SqlConnection(conn);
+                // do not eagerly open; open when needed to avoid startup failures
             }
-            this.Sqlcon = new SqlConnection(conn);
-            this.Sqlcon.Open();
+            catch (Exception ex)
+            {
+                // ensure caller sees meaningful error but do not crash VS designer
+                System.Diagnostics.Trace.TraceError("DataAccess ctor error: " + ex.Message);
+                this.Sqlcon = null;
+            }
         }
 
         private void QueryText(string query)
@@ -60,29 +69,69 @@ namespace WFADBG
 
         public DataSet ExecuteQuery(string sql)
         {
-            this.Sqlcom = new SqlCommand(sql, this.Sqlcon);//this.QueryText(sql);
-            this.Sda = new SqlDataAdapter(this.Sqlcom);
-            this.Ds = new DataSet();
-            this.Sda.Fill(this.Ds);
-            return Ds;
+            try
+            {
+                if (this.Sqlcon == null)
+                    throw new InvalidOperationException("Database connection is not initialized.");
+
+                if (this.Sqlcon.State != ConnectionState.Open)
+                    this.Sqlcon.Open();
+
+                this.Sqlcom = new SqlCommand(sql, this.Sqlcon);
+                this.Sda = new SqlDataAdapter(this.Sqlcom);
+                this.Ds = new DataSet();
+                this.Sda.Fill(this.Ds);
+                return Ds;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("ExecuteQuery error: " + ex.Message);
+                return new DataSet();
+            }
+            finally
+            {
+                try { if (this.Sqlcon != null && this.Sqlcon.State == ConnectionState.Open) this.Sqlcon.Close(); } catch { }
+            }
         }
 
         public DataTable ExecuteQueryTable(string sql)
         {
-            this.Sqlcom = new SqlCommand(sql, this.Sqlcon);//this.QueryText(sql);
-            this.Sda = new SqlDataAdapter(this.Sqlcom);
-            this.Ds = new DataSet();
-            this.Sda.Fill(this.Ds);
-            if (this.Ds != null && this.Ds.Tables.Count > 0)
-                return Ds.Tables[0];
-            return new DataTable();
+            try
+            {
+                var ds = this.ExecuteQuery(sql);
+                if (ds != null && ds.Tables.Count > 0) return ds.Tables[0];
+                return new DataTable();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("ExecuteQueryTable error: " + ex.Message);
+                return new DataTable();
+            }
         }
 
         public int ExecuteDMLQuery(string sql)
         {
-            this.Sqlcom = new SqlCommand(sql, this.Sqlcon);//this.QueryText(sql);
-            int u = this.Sqlcom.ExecuteNonQuery();
-            return u;
+            try
+            {
+                if (this.Sqlcon == null)
+                    throw new InvalidOperationException("Database connection is not initialized.");
+
+                if (this.Sqlcon.State != ConnectionState.Open)
+                    this.Sqlcon.Open();
+
+                this.Sqlcom = new SqlCommand(sql, this.Sqlcon);
+                int u = this.Sqlcom.ExecuteNonQuery();
+                return u;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("ExecuteDMLQuery error: " + ex.Message);
+                return -1;
+            }
+            finally
+            {
+                try { if (this.Sqlcon != null && this.Sqlcon.State == ConnectionState.Open) this.Sqlcon.Close(); } catch { }
+            }
         }
 
         // Parameterized DML helper
